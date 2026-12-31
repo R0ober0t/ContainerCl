@@ -73,4 +73,43 @@ git -C "$repo" archive "$commit" | tar -x -C "$tmp" || {
 
 success "Repository extractred"
 
-#
+#PART 2
+
+docker build -q -t "$image" "$tmp" >/dev/null 2>&1 || {
+    error "Image build failed" >&2;
+    exit 1
+}
+
+success "Image built successfully"
+
+docker run -d --name "$container" -v "$tmp":/src:ro "$image" sh -c "cp -a /src/. /work && sleep 676767" >/dev/null || {
+    error "Docker container failed to run"
+    exit 2
+}
+
+success "Container run successful"
+
+docker exec -w /work "$container" make > build.log 2>&1
+
+check=$?
+
+if [ "$check" -ne 0 ];then
+    error "Build failed"
+    exit 1
+fi
+
+success "Build was successful"
+
+docker exec -w /work "$container" make test > test.log 2>&1
+
+check=$?
+
+if [ "$check" -ne 0 ]; then
+    error "Tests failed"
+    exit 1
+fi
+
+success "Tests passed"
+
+success "Success!"
+exit 0
