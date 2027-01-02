@@ -1,10 +1,11 @@
 #!/bin/bash
+#PART 1
+START_TIME=$SECONDS
+
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 NC='\033[0m'
 header() {
-    clear
-
     cat <<'EQF'
 mmmmm                         mm                               mmmm   mmmm  
 ##"""##                       ##                             ##""""#  ""##    
@@ -24,13 +25,39 @@ error() {
     echo -e "${RED}✘${NC} $1"
 }
 
+show_time() {
+    echo -e "Done: $1"
+}
+
+show_bar() {
+    echo "==============================================================================="
+}
+
+failure() {
+    show_bar
+    echo "Failure"
+    END_TIME=$(($SECONDS-$1))
+    show_time "$END_TIME"
+    show_bar
+}
+
+good_ending() {
+    show_bar
+    echo "Succes"
+    END_TIME=$(($SECONDS-$1))
+    show_time "$END_TIME"
+    show_bar
+}
+
+show_bar
 header
-echo "==============================================================================="
+show_bar
 
 #salvarea argumentelor in variabile si verificare preliminara
 
 if [ $# -ne 2 ]; then
     error "Insufficient number of arguments"
+    failure "$START_TIME"
     exit 2
 fi
 
@@ -43,6 +70,7 @@ echo "Reference: $ref"
 
 commit=$(git -C "$repo" rev-parse --verify --quiet "$ref^{commit}") || {
     error "Invalid reference $ref"
+    failure "$START_TIME"
     exit 2
 }
 success "Commit verified"
@@ -68,6 +96,7 @@ trap 'exit 130' INT TERM
 
 git -C "$repo" archive "$commit" | tar -x -C "$tmp" || {
     error "Repository extraction failed" 
+    failure "$START_TIME"
     exit 2
 }
 
@@ -77,17 +106,19 @@ success "Repository extractred"
 
 docker build -q -t "$image" "$tmp" >/dev/null 2>&1 || {
     error "Image build failed" >&2;
+    failure "$START_TIME"
     exit 1
 }
 
-success "Image built successfully"
+success "Docker Image built"
 
 docker run -d --name "$container" -v "$tmp":/src:ro "$image" sh -c "cp -a /src/. /work && sleep 676767" >/dev/null || {
     error "Docker container failed to run"
+    failure "$START_TIME"
     exit 2
 }
 
-success "Container run successful"
+success "Docker Container ran successfully"
 
 docker exec -w /work "$container" make > build.log 2>&1
 
@@ -95,6 +126,7 @@ check=$?
 
 if [ "$check" -ne 0 ];then
     error "Build failed"
+    failure "$START_TIME"
     exit 1
 fi
 
@@ -106,10 +138,12 @@ check=$?
 
 if [ "$check" -ne 0 ]; then
     error "Tests failed"
+    failure "$START_TIME"
     exit 1
 fi
 
 success "Tests passed"
 
-success "Success!"
+good_ending "$START_TIME"
+
 exit 0
